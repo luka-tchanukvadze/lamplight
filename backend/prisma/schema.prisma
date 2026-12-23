@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+
+  // The generator emits ESM by default and Nest compiles to CommonJS
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Every amount in this file is a whole number of cents. $12.50 is 1250
+// Floats cannot hold every decimal exactly, so no float ever touches money
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+model Product {
+  id          String @id @default(uuid()) @db.Uuid
+  // A readable, stable name for the seed script and for links
+  slug        String @unique
+  name        String
+  description String
+  imageUrl    String
+
+  // The migration adds CHECK constraints: neither can go below zero, even if
+  // the application code has a bug
+  priceCents Int
+  stock      Int
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  orderItems OrderItem[]
+
+  @@map("product")
+}
+
+model Order {
+  id     String      @id @default(uuid()) @db.Uuid
+  status OrderStatus @default(PENDING)
+
+  subtotalCents Int
+  shippingCents Int
+  totalCents    Int
+
+  // Sent by the client, one per checkout attempt. Unique, so a double click or
+  // a retry after a lost response cannot create a second order
+  idempotencyKey String? @unique @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  items OrderItem[]
+
+  @@map("order")
+}
+
+model OrderItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  orderId   String  @db.Uuid
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String  @db.Uuid
+  // Restrict: a product that was ever sold cannot be deleted from under an order
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  quantity Int
+
+  // Copied when the order is placed, so a later price change does not rewrite
+  // what the customer agreed to pay
+  unitPriceCents Int
+  lineTotalCents Int
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@map("order_item")
+}

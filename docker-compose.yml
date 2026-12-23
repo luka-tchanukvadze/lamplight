@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: mini-checkout-postgres
+    environment:
+      # Local development values only. Nothing here is deployed
+      POSTGRES_USER: checkout
+      POSTGRES_PASSWORD: checkout
+      POSTGRES_DB: mini_checkout
+    ports:
+      # Loopback only, so the database is not open to the network
+      # 5434 stays clear of a local PostgreSQL on 5432
+      - '127.0.0.1:5434:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/create-test-database.sql:/docker-entrypoint-initdb.d/create-test-database.sql:ro
+    healthcheck:
+      # Over TCP on purpose. While the init script runs, PostgreSQL only listens
+      # on its socket, so a socket check would report ready too early
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U checkout -d mini_checkout']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres_data:
